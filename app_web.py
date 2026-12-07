@@ -1,5 +1,8 @@
 from io import BytesIO
+import os
 from pathlib import Path
+import subprocess
+import tempfile
 import docx
 from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -159,24 +162,55 @@ def aplicar_estado_dos_columnas(celda_cumple, celda_no_cumple, estado):
 
 
 def insertar_fotos_en_docx(doc, fotos):
-    if not fotos:
-        return
-    doc.add_page_break()
-    encabezado = doc.add_paragraph("Registro Fotográfico")
-    if encabezado.runs:
-        encabezado.runs[0].bold = True
+  if not fotos:
+    return
+  doc.add_page_break()
+  encabezado = doc.add_paragraph("Registro Fotográfico")
+  if encabezado.runs:
+    encabezado.runs[0].bold = True
 
-    for stream_foto, pie in fotos:
-        texto_pie = str(pie or "").strip()
-        if texto_pie:
-            p_titulo = doc.add_paragraph(texto_pie)
-            if p_titulo.runs:
-                p_titulo.runs[0].bold = True
-            p_titulo.paragraph_format.keep_with_next = True
+  for stream_foto, pie in fotos:
+    texto_pie = str(pie or "").strip()
+    if texto_pie:
+      p_titulo = doc.add_paragraph(texto_pie)
+      if p_titulo.runs:
+        p_titulo.runs[0].bold = True
+      p_titulo.paragraph_format.keep_with_next = True
 
-        stream_foto.seek(0)
-        p_img = doc.add_paragraph()
-        p_img.add_run().add_picture(stream_foto, width=Inches(5.5))
+    stream_foto.seek(0)
+    p_img = doc.add_paragraph()
+    p_img.add_run().add_picture(stream_foto, width=Inches(5.5))
+
+
+def convertir_docx_a_pdf_bytes(docx_bytes):
+  with tempfile.TemporaryDirectory() as tmpdir:
+    ruta_docx = os.path.join(tmpdir, "protocolo.docx")
+    ruta_pdf = os.path.join(tmpdir, "protocolo.pdf")
+
+    data = docx_bytes.getvalue() if hasattr(docx_bytes, "getvalue") else docx_bytes
+    with open(ruta_docx, "wb") as f:
+      f.write(data)
+
+    subprocess.run(
+        [
+            "libreoffice",
+            "--headless",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+            tmpdir,
+            ruta_docx,
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+    if not os.path.exists(ruta_pdf):
+      return None
+
+    with open(ruta_pdf, "rb") as f:
+      return f.read()
 
 
 def generar_docx_bytes(datos):
@@ -510,6 +544,6 @@ def main():
           ),
       )
 
-
-if __name__ == "__main__":
-  main()
+      nombre_pdf = f"Protocolo_{nombre_act}.pdf"
+      pdf_bytes = convertir_docx_a_pdf_bytes(docx_bytes)
+      if pdf_bytes:
