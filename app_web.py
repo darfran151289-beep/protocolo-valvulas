@@ -159,21 +159,24 @@ def aplicar_estado_dos_columnas(celda_cumple, celda_no_cumple, estado):
 
 
 def insertar_fotos_en_docx(doc, fotos):
-  if not fotos:
-    return
-  doc.add_page_break()
-  titulo = doc.add_paragraph("Registro Fotográfico")
-  if titulo.runs:
-    titulo.runs[0].bold = True
+    if not fotos:
+        return
+    doc.add_page_break()
+    encabezado = doc.add_paragraph("Registro Fotográfico")
+    if encabezado.runs:
+        encabezado.runs[0].bold = True
 
-  for stream_foto, pie in fotos:
-    stream_foto.seek(0)
-    p_img = doc.add_paragraph()
-    run_img = p_img.add_run()
-    run_img.add_picture(stream_foto, width=Inches(5.5))
-    if pie.strip():
-      p_pie = doc.add_paragraph(pie.strip())
-      p_pie.italic = True
+    for stream_foto, pie in fotos:
+        texto_pie = str(pie or "").strip()
+        if texto_pie:
+            p_titulo = doc.add_paragraph(texto_pie)
+            if p_titulo.runs:
+                p_titulo.runs[0].bold = True
+            p_titulo.paragraph_format.keep_with_next = True
+
+        stream_foto.seek(0)
+        p_img = doc.add_paragraph()
+        p_img.add_run().add_picture(stream_foto, width=Inches(5.5))
 
 
 def generar_docx_bytes(datos):
