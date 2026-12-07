@@ -1,0 +1,512 @@
+from io import BytesIO
+from pathlib import Path
+import docx
+from docx.enum.table import WD_ALIGN_VERTICAL
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Inches
+import streamlit as st
+
+CARPETA = Path(__file__).resolve().parent
+ARCHIVO_BASE = CARPETA / "base.docx"
+
+MARCA_CHECK = "✓"
+TEXTO_NA = "No aplica"
+NUM_OBS_OPCIONALES = 5
+
+ITEMS_CHECKLIST = [
+    (
+        1,
+        (
+            "Verificación de las válvulas instaladas en piping contra planos de"
+            " interfaz mecánica, con foco en el TAG, Tamaño y Modelo."
+        ),
+    ),
+    (
+        2,
+        (
+            "Verificación del estado general de la válvula, se debe verificar"
+            " que tanto la válvula como el actuador no han sido dañados durante"
+            " las labores de traslado a sitio desde la bodega de proyecto y"
+            " durante el montaje."
+        ),
+    ),
+    (
+        3,
+        (
+            "Verificación de la hoja de registro de torque realizado por el"
+            " personal de montaje para unir la brida de la válvula con el piping"
+            " el cual debe estar de acuerdo con lo consignado en el manual IOM."
+        ),
+    ),
+    (
+        4,
+        (
+            "Verificar que la lubricación de las partes blandas de cada válvula"
+            " haya sido realizada utilizando Molykote 111."
+        ),
+    ),
+    (
+        5,
+        (
+            "Verificación del cableado punto a punto de acuerdo contra ingeniería"
+            " aprobada."
+        ),
+    ),
+    (
+        6,
+        (
+            "Verificación del cableado, marcas colores, terminal, estado"
+            " general, realizado desde JB, RIO o Sala de control hacia el"
+            " actuador."
+        ),
+    ),
+    (
+        7,
+        (
+            "Verificar que la alimentación del actuador ha sido realizada de"
+            " acuerdo con el plano de conexionado del mismo ya sea desde JB, o"
+            " TDF o sala CCM"
+        ),
+    ),
+    (
+        8,
+        (
+            "Habilitar alimentación eléctrica en TDF aguas arriba del disyuntor"
+            " que ha de alimentar el actuador, de ser correcto el valor de"
+            ' acuerdo con diseño se podrá poner el disyuntor en la posición "ON"'
+        ),
+    ),
+    (
+        9,
+        (
+            "Poner el actuador en modalidad local y operar la válvula siempre en"
+            " consideración con operaciones planta, en forma local, realizado"
+            " tres ciclos de apertura y cierre."
+        ),
+    ),
+    (
+        10,
+        (
+            "Poner el actuador en modalidad remota y operar la válvula siempre en"
+            " consideración con operaciones planta, en forma local, realizado"
+            " tres ciclos de apertura y cierre."
+        ),
+    ),
+    (
+        11,
+        (
+            "De no cumplirse los puntos 9 y 10 de forma adecuada (movimiento"
+            " lineal, continuo y suave de la válvula), volver a revisar desde el"
+            " punto N°5."
+        ),
+    ),
+]
+
+ITEMS_VISUAL = [
+    ("Sello Siento", "NA", "No se puede revisar, equipo montado en piping"),
+    ("Sello superior", "C", ""),
+    ("Husillo", "C", ""),
+    ("Guillotina", "C", ""),
+    ("Cuerpo", "C", ""),
+    ("Reductor", "C", ""),
+    ("Actuador", "C", ""),
+]
+
+ITEMS_PRUEBAS = [
+    "Apertura/Local",
+    "Cierre/Local",
+    "Apertura/Remoto",
+    "Cierre/Remoto",
+    "Torque",
+    "Estatus de Apertura/Remoto",
+    "Estatus de Cierre/Remoto",
+    "Estatus de Falla",
+]
+
+
+def escribir_celda(celda, texto, centrar=False):
+  if centrar:
+    celda.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+
+  for i, p in enumerate(celda.paragraphs):
+    if centrar:
+      p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if i == 0:
+      if p.runs:
+        p.runs[0].text = texto
+        for r in p.runs[1:]:
+          r.text = ""
+      else:
+        p.add_run(texto)
+    else:
+      for r in p.runs:
+        r.text = ""
+
+
+def aplicar_estado_dos_columnas(celda_cumple, celda_no_cumple, estado):
+  if estado == "NA":
+    escribir_celda(celda_cumple, TEXTO_NA, centrar=True)
+    escribir_celda(celda_no_cumple, TEXTO_NA, centrar=True)
+  elif estado == "C":
+    escribir_celda(celda_cumple, MARCA_CHECK, centrar=True)
+    escribir_celda(celda_no_cumple, "", centrar=True)
+  elif estado == "NC":
+    escribir_celda(celda_cumple, "", centrar=True)
+    escribir_celda(celda_no_cumple, MARCA_CHECK, centrar=True)
+  else:
+    escribir_celda(celda_cumple, "", centrar=True)
+    escribir_celda(celda_no_cumple, "", centrar=True)
+
+
+def insertar_fotos_en_docx(doc, fotos):
+  if not fotos:
+    return
+  doc.add_page_break()
+  titulo = doc.add_paragraph("Registro Fotográfico")
+  if titulo.runs:
+    titulo.runs[0].bold = True
+
+  for stream_foto, pie in fotos:
+    stream_foto.seek(0)
+    p_img = doc.add_paragraph()
+    run_img = p_img.add_run()
+    run_img.add_picture(stream_foto, width=Inches(5.5))
+    if pie.strip():
+      p_pie = doc.add_paragraph(pie.strip())
+      p_pie.italic = True
+
+
+def generar_docx_bytes(datos):
+  doc = docx.Document(ARCHIVO_BASE)
+
+  for p in doc.paragraphs:
+    txt = p.text.strip()
+    if txt.startswith("Tag Válvula:"):
+      p.text = f"Tag Válvula: {datos['tag_valvula']}  ACT: {datos['actuador']}"
+    elif txt.startswith("Marca:") and "Modelo:" in txt:
+      p.text = f"Marca: {datos['marca']}  Modelo: {datos['modelo']}"
+    elif "pertinente al proyecto" in txt or "perteneciente al proyecto" in txt:
+      p.text = (
+          "El presente procedimiento tiene por objetivo establecer una"
+          " metodología clara y detallada para la realización de las pruebas"
+          " operacionales de suministro perteneciente al proyecto:"
+          f" {datos['proyecto']}."
+      )
+
+  if len(doc.tables) > 0:
+    for fila in doc.tables[0].rows:
+      if len(fila.cells) >= 2:
+        etiqueta = fila.cells[0].text.strip().lower()
+        if "tag" in etiqueta:
+          escribir_celda(
+              fila.cells[1], f"{datos['tag_valvula']}  ACT: {datos['actuador']}"
+          )
+        elif "marca" in etiqueta:
+          escribir_celda(fila.cells[1], datos["marca"])
+        elif "modelo" in etiqueta:
+          escribir_celda(fila.cells[1], datos["modelo"])
+        elif "documento" in etiqueta or "documeno" in etiqueta:
+          escribir_celda(fila.cells[1], datos["documento"])
+
+  if len(doc.tables) > 1:
+    for fila in doc.tables[1].rows:
+      if len(fila.cells) >= 2:
+        etiqueta = fila.cells[0].text.strip().lower()
+        if "documento" in etiqueta or "documeno" in etiqueta:
+          escribir_celda(fila.cells[1], datos["documento"])
+        elif "rev" in etiqueta:
+          escribir_celda(fila.cells[1], datos["rev"])
+        elif "fecha" in etiqueta:
+          escribir_celda(fila.cells[1], datos["fecha"])
+        elif "proyecto" in etiqueta:
+          escribir_celda(fila.cells[1], datos["proyecto"])
+
+  if len(doc.tables) > 2:
+    for fila in doc.tables[2].rows[1:]:
+      if len(fila.cells) >= 4:
+        nro_txt = fila.cells[0].text.strip()
+        if nro_txt.isdigit():
+          nro = int(nro_txt)
+          if nro in datos["checklist"]:
+            estado, _comentario = datos["checklist"][nro]
+            aplicar_estado_dos_columnas(fila.cells[2], fila.cells[3], estado)
+
+  if len(doc.tables) > 3:
+    nombre_cliente = (datos.get("cliente") or "").strip()
+    if (
+        nombre_cliente
+        and len(doc.tables[3].rows) > 1
+        and len(doc.tables[3].rows[1].cells) >= 4
+    ):
+      if not doc.tables[3].rows[1].cells[3].text.strip():
+        escribir_celda(doc.tables[3].rows[1].cells[3], nombre_cliente, centrar=True)
+
+    for fila in doc.tables[3].rows[2:]:
+      if len(fila.cells) >= 5 and fila.cells[0].text.strip().isdigit():
+        if datos.get("codigo_cliente"):
+          escribir_celda(fila.cells[3], datos["codigo_cliente"], centrar=True)
+        if datos.get("codigo_emerson"):
+          escribir_celda(fila.cells[4], datos["codigo_emerson"], centrar=True)
+
+  if len(doc.tables) > 4:
+    for fila in doc.tables[4].rows[2:]:
+      if len(fila.cells) >= 4:
+        nombre = fila.cells[0].text.strip()
+        if nombre in datos["inspeccion_visual"]:
+          estado, obs = datos["inspeccion_visual"][nombre]
+          aplicar_estado_dos_columnas(fila.cells[1], fila.cells[2], estado)
+          escribir_celda(fila.cells[3], obs)
+
+  if len(doc.tables) > 5:
+    filas_pruebas = doc.tables[5].rows[2:]
+    idx_fila = 0
+    for nombre in ITEMS_PRUEBAS:
+      if idx_fila >= len(filas_pruebas):
+        break
+      estado, obs = datos["pruebas_operacionales"].get(nombre, ("", ""))
+      fila = filas_pruebas[idx_fila]
+      if len(fila.cells) >= 4:
+        escribir_celda(fila.cells[0], nombre)
+        aplicar_estado_dos_columnas(fila.cells[1], fila.cells[2], estado)
+        escribir_celda(fila.cells[3], obs)
+      idx_fila += 1
+
+    if idx_fila < len(filas_pruebas) and datos.get("tiempo_apertura"):
+      fila = filas_pruebas[idx_fila]
+      if len(fila.cells) >= 4:
+        escribir_celda(fila.cells[0], "Tiempo de apertura")
+        escribir_celda(fila.cells[3], datos["tiempo_apertura"])
+      idx_fila += 1
+
+    if idx_fila < len(filas_pruebas) and datos.get("tiempo_cierre"):
+      fila = filas_pruebas[idx_fila]
+      if len(fila.cells) >= 4:
+        escribir_celda(fila.cells[0], "Tiempo de cierre")
+        escribir_celda(fila.cells[3], datos["tiempo_cierre"])
+      idx_fila += 1
+
+  if len(doc.tables) > 6:
+    obs_extras = datos.get("observaciones_adicionales", [])
+    for idx_obs, texto_obs in enumerate(obs_extras):
+      fila_idx = 2 + idx_obs
+      if fila_idx < len(doc.tables[6].rows):
+        escribir_celda(doc.tables[6].rows[fila_idx].cells[0], texto_obs)
+
+  insertar_fotos_en_docx(doc, datos.get("fotos", []))
+
+  buf = BytesIO()
+  doc.save(buf)
+  buf.seek(0)
+  return buf.getvalue()
+
+
+def main():
+  st.set_page_config(page_title="Protocolo Válvulas", layout="wide")
+  st.title("Formulario Protocolo Válvulas")
+
+  if not ARCHIVO_BASE.exists():
+    st.error(f"No se encontró {ARCHIVO_BASE.name} en {CARPETA}")
+    return
+
+  tab1, tab2, tab3, tab4 = st.tabs([
+      "1. Datos y Tiempos",
+      "2. Checklist Previo",
+      "3. Inspección Visual y Pruebas",
+      "4. Fotos y Descarga",
+  ])
+
+  with tab1:
+    cliente = st.text_input("Cliente (Codelco / BHP):", value="Codelco")
+    empresa_ejecutora = st.text_input("Empresa ejecutora:", value="Emerson")
+    proyecto = st.text_input(
+        "Proyecto:",
+        value="3346699 - OC 4600028669 - Válvulas Cuchillas - Codelco TOVE IV",
+    )
+    documento = st.text_input(
+        "Documento:",
+        value="Protocolo de verificación y puesta en marcha - Válvula de cuchilla",
+    )
+    col_c1, col_c2 = st.columns(2)
+    with col_c1:
+      codigo_cliente = st.text_input("Código Cliente (Codelco / BHP):", value="")
+    with col_c2:
+      codigo_emerson = st.text_input("Código Plano EMERSON:", value="")
+
+    col_d1, col_d2 = st.columns(2)
+    with col_d1:
+      rev = st.text_input("Revisión:", value="1")
+    with col_d2:
+      fecha = st.text_input("Fecha:", value="07-12-2026")
+
+    col_v1, col_v2 = st.columns(2)
+    with col_v1:
+      tag_valvula = st.text_input("Tag Válvula:", value='4"-VKN-413')
+    with col_v2:
+      actuador = st.text_input("ACT / Actuador:", value="5913-HV-0241")
+
+    col_m1, col_m2 = st.columns(2)
+    with col_m1:
+      marca = st.text_input("Marca:", value="Clarkson/XTE3000")
+    with col_m2:
+      modelo = st.text_input("Modelo:", value="KS-01/XTE_010/30")
+
+    col_t1, col_t2 = st.columns(2)
+    with col_t1:
+      tiempo_apertura = st.text_input("Tiempo de apertura:", value="18 seg")
+    with col_t2:
+      tiempo_cierre = st.text_input("Tiempo de cierre:", value="18 seg")
+
+  checklist_data = {}
+  with tab2:
+    st.subheader("Checklist previo (1 a 11)")
+    for nro, descripcion in ITEMS_CHECKLIST:
+      c_desc, c_est, c_com = st.columns([5, 1.5, 3])
+      c_desc.write(f"**{nro}.** {descripcion}")
+      est = c_est.selectbox(
+          "Estado",
+          ["", "C", "NC", "NA"],
+          index=0,
+          key=f"chk_est_{nro}",
+          label_visibility="collapsed",
+      )
+      com = c_com.text_input(
+          "Comentario",
+          value="",
+          key=f"chk_com_{nro}",
+          label_visibility="collapsed",
+          placeholder="Comentario",
+      )
+      checklist_data[nro] = (est, com)
+
+  visual_data = {}
+  pruebas_data = {}
+  obs_opcionales_vals = []
+  with tab3:
+    st.subheader("Inspección visual")
+    for nombre, est_ini, obs_ini in ITEMS_VISUAL:
+      v_nom, v_est, v_obs = st.columns([3, 1.5, 5])
+      v_nom.write(nombre)
+      idx_def = ["", "C", "NC", "NA"].index(est_ini) if est_ini in [
+          "",
+          "C",
+          "NC",
+          "NA",
+      ] else 0
+      est = v_est.selectbox(
+          f"Est {nombre}",
+          ["", "C", "NC", "NA"],
+          index=idx_def,
+          key=f"vis_est_{nombre}",
+          label_visibility="collapsed",
+      )
+      obs = v_obs.text_input(
+          f"Obs {nombre}",
+          value=obs_ini,
+          key=f"vis_obs_{nombre}",
+          label_visibility="collapsed",
+          placeholder="Observación",
+      )
+      visual_data[nombre] = (est, obs)
+
+    st.divider()
+    st.subheader("Pruebas operacionales")
+    for nombre in ITEMS_PRUEBAS:
+      p_nom, p_est, p_obs = st.columns([3, 1.5, 5])
+      p_nom.write(nombre)
+      est = p_est.selectbox(
+          f"Prb {nombre}",
+          ["", "C", "NC"],
+          index=0,
+          key=f"prb_est_{nombre}",
+          label_visibility="collapsed",
+      )
+      obs = p_obs.text_input(
+          f"Obs prb {nombre}",
+          value="",
+          key=f"prb_obs_{nombre}",
+          label_visibility="collapsed",
+          placeholder="Observación",
+      )
+      pruebas_data[nombre] = (est, obs)
+
+    st.divider()
+    st.subheader("Observaciones adicionales opcionales")
+    for idx_o in range(NUM_OBS_OPCIONALES):
+      val_o = st.text_input(
+          f"Observación {idx_o + 1} (opcional):",
+          value="",
+          key=f"obs_opt_{idx_o}",
+      )
+      obs_opcionales_vals.append(val_o)
+
+  with tab4:
+    st.subheader("Fotos del protocolo")
+    archivos_subidos = st.file_uploader(
+        "Seleccionar o tomar fotos",
+        type=["jpg", "jpeg", "png", "bmp"],
+        accept_multiple_files=True,
+    )
+    fotos_preparadas = []
+    for idx_f, up_file in enumerate(archivos_subidos or []):
+      pie = st.text_input(
+          f"Pie de foto para {up_file.name}:",
+          value="",
+          key=f"pie_foto_{idx_f}",
+      )
+      fotos_preparadas.append((BytesIO(up_file.getvalue()), pie))
+
+    st.divider()
+    if st.button("Generar documento Word", type="primary"):
+      obs_adicionales = [
+          (
+              f"- Revisión y pruebas ejecutadas por {empresa_ejecutora.strip()};"
+              " equipo probado de manera local y remota, operacionalmente queda"
+              " liberado."
+          ),
+      ]
+      for linea in obs_opcionales_vals:
+        limpia = linea.strip()
+        if limpia:
+          obs_adicionales.append(
+              limpia if limpia.startswith("-") else f"- {limpia}"
+          )
+
+      datos = {
+          "cliente": cliente.strip(),
+          "empresa_ejecutora": empresa_ejecutora.strip(),
+          "proyecto": proyecto.strip(),
+          "documento": documento.strip(),
+          "codigo_cliente": codigo_cliente.strip(),
+          "codigo_emerson": codigo_emerson.strip(),
+          "rev": rev.strip(),
+          "fecha": fecha.strip(),
+          "tag_valvula": tag_valvula.strip(),
+          "actuador": actuador.strip(),
+          "marca": marca.strip(),
+          "modelo": modelo.strip(),
+          "tiempo_apertura": tiempo_apertura.strip(),
+          "tiempo_cierre": tiempo_cierre.strip(),
+          "checklist": checklist_data,
+          "inspeccion_visual": visual_data,
+          "pruebas_operacionales": pruebas_data,
+          "observaciones_adicionales": obs_adicionales,
+          "fotos": fotos_preparadas,
+      }
+
+      docx_bytes = generar_docx_bytes(datos)
+      nombre_act = actuador.strip() or "SIN_ACTUADOR"
+      nombre_archivo = f"Protocolo_{nombre_act}.docx"
+
+      st.success("Documento generado correctamente.")
+      st.download_button(
+          label=f"Descargar {nombre_archivo}",
+          data=docx_bytes,
+          file_name=nombre_archivo,
+          mime=(
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          ),
+      )
+
+
+if __name__ == "__main__":
+  main()
