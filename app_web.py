@@ -273,7 +273,21 @@ def rellenar_firmas_cierre(
         if "recibí conforme" in fila_txt:
           for sig_idx in range(idx_f + 1, len(tabla.rows)):
             celdas_cli = _celdas_unicas_fila(tabla.rows[sig_idx])
-            if len(celdas_cli) >= 3:
+            if len(celdas_cli) >= 4:
+              if firma_cliente is not None:
+                _insertar_imagen_en_celda(
+                    celdas_cli[1], firma_cliente, ancho_pulgadas=0.65
+                )
+              if cliente.strip():
+                _limpiar_y_escribir_celda_vacia(
+                    celdas_cli[2], cliente.strip(), centrar=True
+                )
+              if fecha_cliente.strip():
+                _limpiar_y_escribir_celda_vacia(
+                    celdas_cli[3], fecha_cliente.strip(), centrar=True
+                )
+              break
+            elif len(celdas_cli) == 3:
               if firma_cliente is not None:
                 _insertar_imagen_en_celda(
                     celdas_cli[0], firma_cliente, ancho_pulgadas=0.65
@@ -287,25 +301,7 @@ def rellenar_firmas_cierre(
                     celdas_cli[2], fecha_cliente.strip(), centrar=True
                 )
               break
-            elif len(celdas_cli) == 2:
-              if cliente.strip():
-                _limpiar_y_escribir_celda_vacia(
-                    celdas_cli[0], cliente.strip(), centrar=True
-                )
-              if fecha_cliente.strip():
-                _limpiar_y_escribir_celda_vacia(
-                    celdas_cli[1], fecha_cliente.strip(), centrar=True
-                )
-              break
-
-    if firma_cliente is not None:
-      for fila in tabla.rows:
-        celdas_f = _celdas_unicas_fila(fila)
-        if len(celdas_f) >= 2 and celdas_f[0].text.strip().lower() == "cliente":
-          _insertar_imagen_en_celda(
-              celdas_f[1], firma_cliente, ancho_pulgadas=0.65
-          )
-          return
+      return
 
 
 def insertar_fotos_en_docx(doc, fotos):
