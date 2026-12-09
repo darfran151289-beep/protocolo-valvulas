@@ -208,7 +208,13 @@ def _insertar_imagen_en_celda(celda, img_bytes_io, ancho_pulgadas=0.65):
 
 
 def rellenar_firmas_cierre(
-    doc, ejecutor="", fecha_cierre="", firma_ejecutor=None
+    doc,
+    ejecutor="",
+    fecha_cierre="",
+    firma_ejecutor=None,
+    cliente="",
+    fecha_cliente="",
+    firma_cliente=None,
 ):
   for tabla in doc.tables:
     texto_tabla = " ".join(
@@ -252,7 +258,30 @@ def rellenar_firmas_cierre(
                     firma_ejecutor,
                     ancho_pulgadas=0.65,
                 )
-          return
+
+        fila_txt = " ".join(c.text.strip().lower() for c in fila.cells)
+        if "recibí conforme" in fila_txt and idx_f + 1 < len(tabla.rows):
+          fila_cli = tabla.rows[idx_f + 1]
+          celdas_cli_unicas = []
+          vistos_cli = set()
+          for c in fila_cli.cells:
+            if id(c._tc) not in vistos_cli:
+              vistos_cli.add(id(c._tc))
+              celdas_cli_unicas.append(c)
+          if len(celdas_cli_unicas) >= 3:
+            if firma_cliente is not None:
+              _insertar_imagen_en_celda(
+                  celdas_cli_unicas[0], firma_cliente, ancho_pulgadas=0.65
+              )
+            if cliente.strip():
+              _limpiar_y_escribir_celda_vacia(
+                  celdas_cli_unicas[1], cliente.strip(), centrar=True
+              )
+            if fecha_cliente.strip():
+              _limpiar_y_escribir_celda_vacia(
+                  celdas_cli_unicas[2], fecha_cliente.strip(), centrar=True
+              )
+      return
 
 
 def insertar_fotos_en_docx(doc, fotos):
@@ -446,6 +475,9 @@ def generar_docx_bytes(datos):
       ejecutor=datos.get("ejecutor", ""),
       fecha_cierre=datos.get("fecha_cierre", ""),
       firma_ejecutor=datos.get("firma_ejecutor"),
+      cliente=datos.get("cliente", ""),
+      fecha_cliente=datos.get("fecha_cierre", ""),
+      firma_cliente=datos.get("firma_cliente"),
   )
 
   insertar_fotos_en_docx(doc, datos.get("fotos", []))
@@ -612,23 +644,38 @@ def main():
       fotos_preparadas.append((BytesIO(up_file.getvalue()), pie))
 
     st.divider()
-    st.subheader("Cierre y firma del Ejecutor")
+    st.subheader("Cierre y firmas")
     col_ej, col_fc = st.columns(2)
     with col_ej:
       ejecutor = st.text_input("Ejecutor:", value="Darío López")
     with col_fc:
       fecha_cierre = st.text_input("Fecha de cierre:", value=fecha)
 
+    col_fe, col_fcli = st.columns(2)
     firma_ejecutor_bytes = None
-    archivo_firma = st.file_uploader(
-        "Subir imagen de firma del Ejecutor (PNG / JPG):",
-        type=["png", "jpg", "jpeg"],
-        key="subir_firma_ejecutor",
-    )
-    if archivo_firma is not None:
-      st.image(archivo_firma, caption="Firma cargada", width=140)
-      firma_ejecutor_bytes = BytesIO(archivo_firma.getvalue())
-      firma_ejecutor_bytes.seek(0)
+    firma_cliente_bytes = None
+
+    with col_fe:
+      archivo_firma = st.file_uploader(
+          "Subir imagen de firma del Ejecutor (PNG / JPG):",
+          type=["png", "jpg", "jpeg"],
+          key="subir_firma_ejecutor",
+      )
+      if archivo_firma is not None:
+        st.image(archivo_firma, caption="Firma Ejecutor", width=140)
+        firma_ejecutor_bytes = BytesIO(archivo_firma.getvalue())
+        firma_ejecutor_bytes.seek(0)
+
+    with col_fcli:
+      archivo_firma_cliente = st.file_uploader(
+          "Subir imagen de firma del Cliente (PNG / JPG):",
+          type=["png", "jpg", "jpeg"],
+          key="subir_firma_cliente",
+      )
+      if archivo_firma_cliente is not None:
+        st.image(archivo_firma_cliente, caption="Firma Cliente", width=140)
+        firma_cliente_bytes = BytesIO(archivo_firma_cliente.getvalue())
+        firma_cliente_bytes.seek(0)
 
     st.divider()
     if st.button("Generar documento Word", type="primary"):
@@ -669,6 +716,7 @@ def main():
           "ejecutor": ejecutor.strip(),
           "fecha_cierre": fecha_cierre.strip(),
           "firma_ejecutor": firma_ejecutor_bytes,
+          "firma_cliente": firma_cliente_bytes,
       }
 
       docx_bytes = generar_docx_bytes(datos)
