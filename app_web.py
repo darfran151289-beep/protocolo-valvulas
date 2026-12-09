@@ -151,6 +151,19 @@ def escribir_celda(celda, texto, centrar=False):
         r.text = ""
 
 
+def _limpiar_y_escribir_celda_vacia(celda, texto, centrar=True):
+  if celda.text.strip():
+    return False
+  celda.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+  p = celda.paragraphs[0]
+  if centrar:
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+  for r in p.runs:
+    r.text = ""
+  p.text = texto
+  return True
+
+
 def aplicar_estado_dos_columnas(celda_cumple, celda_no_cumple, estado):
   if estado == "NA":
     escribir_celda(celda_cumple, TEXTO_NA, centrar=True)
@@ -181,30 +194,56 @@ def rellenar_firmas_cierre(
 ):
   for tabla in doc.tables:
     texto_tabla = " ".join(
-        celda.text.strip().lower() for fila in tabla.rows for celda in fila.cells
+        c.text.strip().lower() for fila in tabla.rows for c in fila.cells
     )
-    if "ejecutor" in texto_tabla and "emerson" in texto_tabla:
+    if "ejecutor" in texto_tabla and "fecha" in texto_tabla:
       for idx_f, fila in enumerate(tabla.rows):
-        etiqueta = fila.cells[0].text.strip().lower()
-        if "emerson" in etiqueta and idx_f + 1 < len(tabla.rows):
+        celdas_txt = [c.text.strip().lower() for c in fila.cells]
+        if (
+            "firma" in celdas_txt
+            and "ejecutor" in celdas_txt
+            and "fecha" in celdas_txt
+        ):
+          if idx_f + 1 >= len(tabla.rows):
+            return
           fila_datos = tabla.rows[idx_f + 1]
-          if len(fila_datos.cells) >= 3:
-            if firma_ejecutor is not None:
-              celda_firma = fila_datos.cells[0]
-              celda_firma.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-              p_firma = celda_firma.paragraphs[0]
+          celdas_unicas = []
+          ids_vistos = set()
+          for c in fila_datos.cells:
+            if id(c._tc) not in ids_vistos:
+              ids_vistos.add(id(c._tc))
+              celdas_unicas.append(c)
+
+          if len(celdas_unicas) >= 3:
+            c_firma, c_ejecutor, c_fecha = (
+                celdas_unicas[-3],
+                celdas_unicas[-2],
+                celdas_unicas[-1],
+            )
+
+            if (
+                firma_ejecutor is not None
+                and not c_firma.text.strip()
+                and len(c_firma._tc.xpath(".//w:drawing")) == 0
+            ):
+              c_firma.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+              p_firma = c_firma.paragraphs[0]
               p_firma.alignment = WD_ALIGN_PARAGRAPH.CENTER
               for r in p_firma.runs:
                 r.text = ""
-              firma_ejecutor.seek(0)
-              p_firma.add_run().add_picture(firma_ejecutor, width=Inches(1.1))
+              buf_copia = BytesIO(firma_ejecutor.getvalue())
+              buf_copia.seek(0)
+              p_firma.add_run().add_picture(buf_copia, width=Inches(1.0))
+
             if ejecutor.strip():
-              escribir_celda(fila_datos.cells[1], ejecutor.strip(), centrar=True)
-            if fecha_cierre.strip():
-              escribir_celda(
-                  fila_datos.cells[2], fecha_cierre.strip(), centrar=True
+              _limpiar_y_escribir_celda_vacia(
+                  c_ejecutor, ejecutor.strip(), centrar=True
               )
-      break
+            if fecha_cierre.strip():
+              _limpiar_y_escribir_celda_vacia(
+                  c_fecha, fecha_cierre.strip(), centrar=True
+              )
+          return
 
 
 def insertar_fotos_en_docx(doc, fotos):
@@ -232,8 +271,9 @@ def insertar_fotos_en_docx(doc, fotos):
       p_img.paragraph_format.space_before = Inches(0.05)
       p_img.paragraph_format.space_after = Inches(0.02)
 
-      stream_foto.seek(0)
-      p_img.add_run().add_picture(stream_foto, width=Inches(2.8))
+      buf_foto = BytesIO(stream_foto.getvalue())
+      buf_foto.seek(0)
+      p_img.add_run().add_picture(buf_foto, width=Inches(2.8))
 
       texto_pie = str(pie or "").strip()
       if texto_pie:
@@ -647,35 +687,3 @@ def main():
           "fotos": fotos_preparadas,
           "ejecutor": ejecutor.strip(),
           "fecha_cierre": fecha_cierre.strip(),
-          "firma_ejecutor": firma_ejecutor_bytes,
-      }
-
-      docx_bytes = generar_docx_bytes(datos)
-      nombre_act = actuador.strip() or "SIN_ACTUADOR"
-      nombre_archivo = f"Protocolo_{nombre_act}.docx"
-
-      st.success("Documento generado correctamente.")
-      st.download_button(
-          label=f"Descargar {nombre_archivo}",
-          data=docx_bytes,
-          file_name=nombre_archivo,
-          mime=(
-              "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          ),
-      )
-
-      nombre_pdf = f"Protocolo_{nombre_act}.pdf"
-      pdf_bytes = convertir_docx_a_pdf_bytes(docx_bytes)
-      if pdf_bytes:
-        st.download_button(
-            label=f"Descargar {nombre_pdf}",
-            data=pdf_bytes,
-            file_name=nombre_pdf,
-            mime="application/pdf",
-        )
-      else:
-        st.warning("No se pudo generar el PDF en este momento.")
-
-
-if __name__ == "__main__":
-  main()
