@@ -164,10 +164,9 @@ def aplicar_estado_dos_columnas(celda_cumple, celda_no_cumple, estado):
 def insertar_fotos_en_docx(doc, fotos):
   if not fotos:
     return
-  doc.add_page_break()
-  encabezado = doc.add_paragraph("Registro Fotográfico")
-  if encabezado.runs:
-    encabezado.runs[0].bold = True
+
+  max_ancho = Inches(5.2)
+  max_alto = Inches(3.5)
 
   for stream_foto, pie in fotos:
     texto_pie = str(pie or "").strip()
@@ -178,8 +177,28 @@ def insertar_fotos_en_docx(doc, fotos):
       p_titulo.paragraph_format.keep_with_next = True
 
     stream_foto.seek(0)
+    with Image.open(stream_foto) as img:
+      ancho_px, alto_px = img.size
+
     p_img = doc.add_paragraph()
-    p_img.add_run().add_picture(stream_foto, width=Inches(5.5))
+    p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    if ancho_px > 0 and alto_px > 0:
+      relacion_aspecto = alto_px / ancho_px
+      ancho_final = max_ancho
+      alto_final = ancho_final * relacion_aspecto
+
+      if alto_final > max_alto:
+        alto_final = max_alto
+        ancho_final = alto_final / relacion_aspecto
+
+      stream_foto.seek(0)
+      p_img.add_run().add_picture(
+          stream_foto, width=ancho_final, height=alto_final
+      )
+    else:
+      stream_foto.seek(0)
+      p_img.add_run().add_picture(stream_foto, width=max_ancho)
 
 
 def convertir_docx_a_pdf_bytes(docx_bytes):
