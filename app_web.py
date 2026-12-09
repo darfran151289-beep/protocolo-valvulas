@@ -683,7 +683,11 @@ def main():
         firma_cliente_bytes = BytesIO(archivo_firma_cliente.getvalue())
         firma_cliente_bytes.seek(0)
 
-    fecha_cliente = st.text_input("Fecha del Cliente:", value=fecha)
+    col_ncli, col_fc_cli = st.columns(2)
+    with col_ncli:
+      cliente_cierre = st.text_input("Nombre del Cliente:", value=cliente)
+    with col_fc_cli:
+      fecha_cliente = st.text_input("Fecha del Cliente:", value=fecha)
 
     st.divider()
     if st.button("Generar documento Word", type="primary"):
@@ -701,8 +705,10 @@ def main():
               limpia if limpia.startswith("-") else f"- {limpia}"
           )
 
+      cliente_final = (cliente_cierre or cliente or "").strip()
+
       datos = {
-          "cliente": cliente.strip(),
+          "cliente": cliente_final,
           "empresa_ejecutora": empresa_ejecutora.strip(),
           "proyecto": proyecto.strip(),
           "documento": documento.strip(),
