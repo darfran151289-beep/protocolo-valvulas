@@ -536,14 +536,4 @@ def main():
 
       st.success("Documento generado correctamente.")
       st.download_button(
-          label=f"Descargar {nombre_archivo}",
-          data=docx_bytes,
-          file_name=nombre_archivo,
-          mime=(
-              "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          ),
-      )
-
-      nombre_pdf = f"Protocolo_{nombre_act}.pdf"
-      pdf_bytes = convertir_docx_a_pdf_bytes(docx_bytes)
-      if pdf_bytes:
+          label=f
