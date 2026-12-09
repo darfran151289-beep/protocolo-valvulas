@@ -3,13 +3,16 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+
 import docx
 from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.shared import Inches
-import streamlit as st
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+from docx.shared import Inches
+from PIL import Image
+import streamlit as st
+from streamlit_drawable_canvas import st_canvas
 
 CARPETA = Path(__file__).resolve().parent
 ARCHIVO_BASE = CARPETA / "base.docx"
@@ -171,6 +174,37 @@ def _ocultar_bordes_tabla(tabla):
     el.set(qn("w:val"), "none")
     borders.append(el)
   tblPr.append(borders)
+
+
+def rellenar_firmas_cierre(
+    doc, ejecutor="", fecha_cierre="", firma_ejecutor=None
+):
+  for tabla in doc.tables:
+    texto_tabla = " ".join(
+        celda.text.strip().lower() for fila in tabla.rows for celda in fila.cells
+    )
+    if "ejecutor" in texto_tabla and "emerson" in texto_tabla:
+      for idx_f, fila in enumerate(tabla.rows):
+        etiqueta = fila.cells[0].text.strip().lower()
+        if "emerson" in etiqueta and idx_f + 1 < len(tabla.rows):
+          fila_datos = tabla.rows[idx_f + 1]
+          if len(fila_datos.cells) >= 3:
+            if firma_ejecutor is not None:
+              celda_firma = fila_datos.cells[0]
+              celda_firma.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+              p_firma = celda_firma.paragraphs[0]
+              p_firma.alignment = WD_ALIGN_PARAGRAPH.CENTER
+              for r in p_firma.runs:
+                r.text = ""
+              firma_ejecutor.seek(0)
+              p_firma.add_run().add_picture(firma_ejecutor, width=Inches(1.1))
+            if ejecutor.strip():
+              escribir_celda(fila_datos.cells[1], ejecutor.strip(), centrar=True)
+            if fecha_cierre.strip():
+              escribir_celda(
+                  fila_datos.cells[2], fecha_cierre.strip(), centrar=True
+              )
+      break
 
 
 def insertar_fotos_en_docx(doc, fotos):
@@ -358,6 +392,13 @@ def generar_docx_bytes(datos):
       if fila_idx < len(doc.tables[6].rows):
         escribir_celda(doc.tables[6].rows[fila_idx].cells[0], texto_obs)
 
+  rellenar_firmas_cierre(
+      doc,
+      ejecutor=datos.get("ejecutor", ""),
+      fecha_cierre=datos.get("fecha_cierre", ""),
+      firma_ejecutor=datos.get("firma_ejecutor"),
+  )
+
   insertar_fotos_en_docx(doc, datos.get("fotos", []))
 
   buf = BytesIO()
@@ -522,6 +563,36 @@ def main():
       fotos_preparadas.append((BytesIO(up_file.getvalue()), pie))
 
     st.divider()
+    st.subheader("Cierre y firma del Ejecutor")
+    col_ej, col_fc = st.columns(2)
+    with col_ej:
+      ejecutor = st.text_input("Ejecutor:", value="Darío López")
+    with col_fc:
+      fecha_cierre = st.text_input("Fecha de cierre:", value=fecha)
+
+    st.caption("Firma del Ejecutor (dibuja con el dedo o mouse):")
+    canvas_firma = st_canvas(
+        fill_color="rgba(255, 255, 255, 0)",
+        stroke_width=2,
+        stroke_color="#000000",
+        background_color="#FFFFFF",
+        height=120,
+        width=320,
+        drawing_mode="freedraw",
+        key="canvas_firma_ejecutor",
+    )
+
+    firma_ejecutor_bytes = None
+    if canvas_firma.image_data is not None:
+      if canvas_firma.image_data[:, :, 3].max() > 0:
+        buf_firma = BytesIO()
+        Image.fromarray(canvas_firma.image_data.astype("uint8")).save(
+            buf_firma, format="PNG"
+        )
+        buf_firma.seek(0)
+        firma_ejecutor_bytes = buf_firma
+
+    st.divider()
     if st.button("Generar documento Word", type="primary"):
       obs_adicionales = [
           (
@@ -557,6 +628,9 @@ def main():
           "pruebas_operacionales": pruebas_data,
           "observaciones_adicionales": obs_adicionales,
           "fotos": fotos_preparadas,
+          "ejecutor": ejecutor.strip(),
+          "fecha_cierre": fecha_cierre.strip(),
+          "firma_ejecutor": firma_ejecutor_bytes,
       }
 
       docx_bytes = generar_docx_bytes(datos)
