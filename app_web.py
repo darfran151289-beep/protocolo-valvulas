@@ -189,6 +189,27 @@ def _ocultar_bordes_tabla(tabla):
   tblPr.append(borders)
 
 
+def _insertar_imagen_en_celda(celda, img_bytes_io, ancho_pulgadas=0.9):
+  if img_bytes_io is None:
+    return
+  raw = img_bytes_io.getvalue()
+  if not raw:
+    return
+
+  celda.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+  # Limpia párrafos existentes dejando uno limpio
+  for p in celda.paragraphs[1:]:
+    p._element.getparent().remove(p._element)
+  p = celda.paragraphs[0]
+  p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+  for r in p.runs:
+    r.text = ""
+
+  buf = BytesIO(raw)
+  buf.seek(0)
+  p.add_run().add_picture(buf, width=Inches(ancho_pulgadas))
+
+
 def rellenar_firmas_cierre(
     doc, ejecutor="", fecha_cierre="", firma_ejecutor=None
 ):
@@ -204,38 +225,32 @@ def rellenar_firmas_cierre(
             return
           fila_datos = tabla.rows[idx_f + 1]
 
-          celdas_unicas = []
-          ids_vistos = set()
-          for c in fila_datos.cells:
-            if id(c._tc) not in ids_vistos:
-              ids_vistos.add(id(c._tc))
-              celdas_unicas.append(c)
+          idx_firma = (
+              celdas_enc.index("firma") if "firma" in celdas_enc else None
+          )
+          idx_ejecutor = celdas_enc.index("ejecutor")
+          idx_fecha = celdas_enc.index("fecha")
 
-          if len(celdas_unicas) >= 3:
-            c_firma, c_ejecutor, c_fecha = (
-                celdas_unicas[-3],
-                celdas_unicas[-2],
-                celdas_unicas[-1],
+          if ejecutor.strip() and idx_ejecutor < len(fila_datos.cells):
+            _limpiar_y_escribir_celda_vacia(
+                fila_datos.cells[idx_ejecutor], ejecutor.strip(), centrar=True
+            )
+          if fecha_cierre.strip() and idx_fecha < len(fila_datos.cells):
+            _limpiar_y_escribir_celda_vacia(
+                fila_datos.cells[idx_fecha], fecha_cierre.strip(), centrar=True
             )
 
-            if ejecutor.strip():
-              _limpiar_y_escribir_celda_vacia(
-                  c_ejecutor, ejecutor.strip(), centrar=True
+          if firma_ejecutor is not None:
+            if idx_firma is not None and idx_firma < len(fila_datos.cells):
+              _insertar_imagen_en_celda(
+                  fila_datos.cells[idx_firma], firma_ejecutor, ancho_pulgadas=0.9
               )
-            if fecha_cierre.strip():
-              _limpiar_y_escribir_celda_vacia(
-                  c_fecha, fecha_cierre.strip(), centrar=True
+            elif idx_ejecutor > 0 and idx_ejecutor - 1 < len(fila_datos.cells):
+              _insertar_imagen_en_celda(
+                  fila_datos.cells[idx_ejecutor - 1],
+                  firma_ejecutor,
+                  ancho_pulgadas=0.9,
               )
-
-            if firma_ejecutor is not None:
-              c_firma.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-              p_firma = c_firma.paragraphs[0]
-              p_firma.alignment = WD_ALIGN_PARAGRAPH.CENTER
-              for r in p_firma.runs:
-                r.text = ""
-              buf_copia = BytesIO(firma_ejecutor.getvalue())
-              buf_copia.seek(0)
-              p_firma.add_run().add_picture(buf_copia, width=Inches(0.95))
           return
 
 
