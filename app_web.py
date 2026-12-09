@@ -493,7 +493,7 @@ def main():
       fotos_preparadas.append((BytesIO(up_file.getvalue()), pie))
 
     st.divider()
-   if st.button("Generar documento Word", type="primary"):
+    if st.button("Generar documento Word", type="primary"):
       obs_adicionales = [
           (
               f"- Revisión y pruebas ejecutadas por {empresa_ejecutora.strip()};"
