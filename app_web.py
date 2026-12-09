@@ -198,15 +198,12 @@ def rellenar_firmas_cierre(
     )
     if "ejecutor" in texto_tabla and "fecha" in texto_tabla:
       for idx_f, fila in enumerate(tabla.rows):
-        celdas_txt = [c.text.strip().lower() for c in fila.cells]
-        if (
-            "firma" in celdas_txt
-            and "ejecutor" in celdas_txt
-            and "fecha" in celdas_txt
-        ):
+        celdas_enc = [c.text.strip().lower() for c in fila.cells]
+        if "ejecutor" in celdas_enc and "fecha" in celdas_enc:
           if idx_f + 1 >= len(tabla.rows):
             return
           fila_datos = tabla.rows[idx_f + 1]
+
           celdas_unicas = []
           ids_vistos = set()
           for c in fila_datos.cells:
@@ -221,20 +218,6 @@ def rellenar_firmas_cierre(
                 celdas_unicas[-1],
             )
 
-            if (
-                firma_ejecutor is not None
-                and not c_firma.text.strip()
-                and len(c_firma._tc.xpath(".//w:drawing")) == 0
-            ):
-              c_firma.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-              p_firma = c_firma.paragraphs[0]
-              p_firma.alignment = WD_ALIGN_PARAGRAPH.CENTER
-              for r in p_firma.runs:
-                r.text = ""
-              buf_copia = BytesIO(firma_ejecutor.getvalue())
-              buf_copia.seek(0)
-              p_firma.add_run().add_picture(buf_copia, width=Inches(1.0))
-
             if ejecutor.strip():
               _limpiar_y_escribir_celda_vacia(
                   c_ejecutor, ejecutor.strip(), centrar=True
@@ -243,6 +226,16 @@ def rellenar_firmas_cierre(
               _limpiar_y_escribir_celda_vacia(
                   c_fecha, fecha_cierre.strip(), centrar=True
               )
+
+            if firma_ejecutor is not None:
+              c_firma.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+              p_firma = c_firma.paragraphs[0]
+              p_firma.alignment = WD_ALIGN_PARAGRAPH.CENTER
+              for r in p_firma.runs:
+                r.text = ""
+              buf_copia = BytesIO(firma_ejecutor.getvalue())
+              buf_copia.seek(0)
+              p_firma.add_run().add_picture(buf_copia, width=Inches(0.95))
           return
 
 
