@@ -531,8 +531,8 @@ def main():
       }
 
     docx_bytes = generar_docx_bytes(datos)
-      nombre_act = actuador.strip() or "SIN_ACTUADOR"
-      nombre_archivo = f"Protocolo_{nombre_act}.docx"
+    nombre_act = actuador.strip() or "SIN_ACTUADOR"
+    nombre_archivo = f"Protocolo_{nombre_act}.docx"
 
       st.success("Documento generado correctamente.")
       st.download_button(
