@@ -687,3 +687,4 @@ def main():
           "fotos": fotos_preparadas,
           "ejecutor": ejecutor.strip(),
           "fecha_cierre": fecha_cierre.strip(),
+      }
