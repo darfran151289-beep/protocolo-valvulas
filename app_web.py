@@ -176,7 +176,7 @@ def insertar_fotos_en_docx(doc, fotos):
     stream_foto.seek(0)
     p_img = doc.add_paragraph()
     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_img.add_run().add_picture(stream_foto, width=Inches(5.0))
+    p_img.add_run().add_picture(stream_foto, height=Inches(3.2))
 
 
 def convertir_docx_a_pdf_bytes(docx_bytes):
