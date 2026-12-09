@@ -208,12 +208,7 @@ def _insertar_imagen_en_celda(celda, img_bytes_io, ancho_pulgadas=0.65):
 
 
 def rellenar_firmas_cierre(
-    doc,
-    ejecutor="",
-    fecha_cierre="",
-    firma_ejecutor=None,
-    cliente="",
-    fecha_cliente="",
+    doc, ejecutor="", fecha_cierre="", firma_ejecutor=None
 ):
   for tabla in doc.tables:
     texto_tabla = " ".join(
@@ -257,26 +252,7 @@ def rellenar_firmas_cierre(
                     firma_ejecutor,
                     ancho_pulgadas=0.65,
                 )
-
-        fila_txt = " ".join(c.text.strip().lower() for c in fila.cells)
-        if "recibí conforme" in fila_txt and idx_f + 1 < len(tabla.rows):
-          fila_cli = tabla.rows[idx_f + 1]
-          celdas_cli_unicas = []
-          vistos_cli = set()
-          for c in fila_cli.cells:
-            if id(c._tc) not in vistos_cli:
-              vistos_cli.add(id(c._tc))
-              celdas_cli_unicas.append(c)
-          if len(celdas_cli_unicas) >= 3:
-            if cliente.strip():
-              _limpiar_y_escribir_celda_vacia(
-                  celdas_cli_unicas[1], cliente.strip(), centrar=True
-              )
-            if fecha_cliente.strip():
-              _limpiar_y_escribir_celda_vacia(
-                  celdas_cli_unicas[2], fecha_cliente.strip(), centrar=True
-              )
-      return
+          return
 
 
 def insertar_fotos_en_docx(doc, fotos):
@@ -470,8 +446,6 @@ def generar_docx_bytes(datos):
       ejecutor=datos.get("ejecutor", ""),
       fecha_cierre=datos.get("fecha_cierre", ""),
       firma_ejecutor=datos.get("firma_ejecutor"),
-      cliente=datos.get("cliente", ""),
-      fecha_cliente=datos.get("fecha_cierre", ""),
   )
 
   insertar_fotos_en_docx(doc, datos.get("fotos", []))
