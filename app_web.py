@@ -534,8 +534,8 @@ def main():
     nombre_act = actuador.strip() or "SIN_ACTUADOR"
     nombre_archivo = f"Protocolo_{nombre_act}.docx"
 
-      st.success("Documento generado correctamente.")
-      st.download_button(
+    st.success("Documento generado correctamente.")
+    st.download_button(
           label=f"Descargar {nombre_archivo}",
           data=docx_bytes,
           file_name=nombre_archivo,
