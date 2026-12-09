@@ -637,9 +637,9 @@ def main():
       if img_arr is not None:
         arr_u8 = img_arr.astype("uint8")
         tiene_trazo = (
-            (arr_u8[:, :, 3].max() > 0 and (arr_u8[:, :, :3] < 250).any())
+            (arr_u8[:, :, 3].max() > 0 and (arr_u8[:, :, :3] < 254).any())
             if arr_u8.shape[-1] == 4
-            else (arr_u8 < 250).any()
+            else (arr_u8 < 254).any()
         )
         if tiene_trazo:
           buf_firma = BytesIO()
@@ -660,6 +660,8 @@ def main():
       st.session_state["firma_guardada_png"] = archivo_firma.getvalue()
 
     if st.session_state["firma_guardada_png"]:
+      st.caption("Vista previa de la firma capturada:")
+      st.image(st.session_state["firma_guardada_png"], width=160)
       firma_ejecutor_bytes = BytesIO(st.session_state["firma_guardada_png"])
       firma_ejecutor_bytes.seek(0)
 
