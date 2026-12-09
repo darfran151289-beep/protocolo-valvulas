@@ -601,3 +601,128 @@ def main():
           index=0,
           key=f"prb_est_{nombre}",
           label_visibility="collapsed",
+      )
+      obs = p_obs.text_input(
+          f"Obs prb {nombre}",
+          value="",
+          key=f"prb_obs_{nombre}",
+          label_visibility="collapsed",
+          placeholder="Observación",
+      )
+      pruebas_data[nombre] = (est, obs)
+
+    st.divider()
+    st.subheader("Observaciones adicionales opcionales")
+    for idx_o in range(NUM_OBS_OPCIONALES):
+      val_o = st.text_input(
+          f"Observación {idx_o + 1} (opcional):",
+          value="",
+          key=f"obs_opt_{idx_o}",
+      )
+      obs_opcionales_vals.append(val_o)
+
+  with tab4:
+    st.subheader("Fotos del protocolo")
+    archivos_subidos = st.file_uploader(
+        "Seleccionar o tomar fotos",
+        type=["jpg", "jpeg", "png", "bmp"],
+        accept_multiple_files=True,
+    )
+    fotos_preparadas = []
+    for idx_f, up_file in enumerate(archivos_subidos or []):
+      pie = st.text_input(
+          f"Pie de foto para {up_file.name}:",
+          value="",
+          key=f"pie_foto_{idx_f}",
+      )
+      fotos_preparadas.append((BytesIO(up_file.getvalue()), pie))
+
+    st.divider()
+    st.subheader("Cierre y firma del Ejecutor")
+    col_ej, col_fc = st.columns(2)
+    with col_ej:
+      ejecutor = st.text_input("Ejecutor:", value="Darío López")
+    with col_fc:
+      fecha_cierre = st.text_input("Fecha de cierre:", value=fecha)
+
+    firma_ejecutor_bytes = None
+    archivo_firma = st.file_uploader(
+        "Subir imagen de firma del Ejecutor (PNG / JPG):",
+        type=["png", "jpg", "jpeg"],
+        key="subir_firma_ejecutor",
+    )
+    if archivo_firma is not None:
+      st.image(archivo_firma, caption="Firma cargada", width=140)
+      firma_ejecutor_bytes = BytesIO(archivo_firma.getvalue())
+      firma_ejecutor_bytes.seek(0)
+
+    st.divider()
+    if st.button("Generar documento Word", type="primary"):
+      obs_adicionales = [
+          (
+              f"- Revisión y pruebas ejecutadas por {empresa_ejecutora.strip()};"
+              " equipo probado de manera local y remota, operacionalmente queda"
+              " liberado."
+          ),
+      ]
+      for linea in obs_opcionales_vals:
+        limpia = linea.strip()
+        if limpia:
+          obs_adicionales.append(
+              limpia if limpia.startswith("-") else f"- {limpia}"
+          )
+
+      datos = {
+          "cliente": cliente.strip(),
+          "empresa_ejecutora": empresa_ejecutora.strip(),
+          "proyecto": proyecto.strip(),
+          "documento": documento.strip(),
+          "codigo_cliente": codigo_cliente.strip(),
+          "codigo_emerson": codigo_emerson.strip(),
+          "rev": rev.strip(),
+          "fecha": fecha.strip(),
+          "tag_valvula": tag_valvula.strip(),
+          "actuador": actuador.strip(),
+          "marca": marca.strip(),
+          "modelo": modelo.strip(),
+          "tiempo_apertura": tiempo_apertura.strip(),
+          "tiempo_cierre": tiempo_cierre.strip(),
+          "checklist": checklist_data,
+          "inspeccion_visual": visual_data,
+          "pruebas_operacionales": pruebas_data,
+          "observaciones_adicionales": obs_adicionales,
+          "fotos": fotos_preparadas,
+          "ejecutor": ejecutor.strip(),
+          "fecha_cierre": fecha_cierre.strip(),
+          "firma_ejecutor": firma_ejecutor_bytes,
+      }
+
+      docx_bytes = generar_docx_bytes(datos)
+      nombre_act = actuador.strip() or "SIN_ACTUADOR"
+      nombre_archivo = f"Protocolo_{nombre_act}.docx"
+
+      st.success("Documento generado correctamente.")
+      st.download_button(
+          label=f"Descargar {nombre_archivo}",
+          data=docx_bytes,
+          file_name=nombre_archivo,
+          mime=(
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          ),
+      )
+
+      nombre_pdf = f"Protocolo_{nombre_act}.pdf"
+      pdf_bytes = convertir_docx_a_pdf_bytes(docx_bytes)
+      if pdf_bytes:
+        st.download_button(
+            label=f"Descargar {nombre_pdf}",
+            data=pdf_bytes,
+            file_name=nombre_pdf,
+            mime="application/pdf",
+        )
+      else:
+        st.warning("No se pudo generar el PDF en este momento.")
+
+
+if __name__ == "__main__":
+  main()
