@@ -258,7 +258,6 @@ def rellenar_firmas_cierre(
                     ancho_pulgadas=0.65,
                 )
 
-        # Completa los datos del bloque Cliente dentro de la misma tabla de cierre
         fila_txt = " ".join(c.text.strip().lower() for c in fila.cells)
         if "recibí conforme" in fila_txt and idx_f + 1 < len(tabla.rows):
           fila_cli = tabla.rows[idx_f + 1]
@@ -268,7 +267,6 @@ def rellenar_firmas_cierre(
             if id(c._tc) not in vistos_cli:
               vistos_cli.add(id(c._tc))
               celdas_cli_unicas.append(c)
-          # Si hay 3 casillas a la derecha de "Cliente", escribe el nombre del cliente en la central y fecha si aplica
           if len(celdas_cli_unicas) >= 3:
             if cliente.strip():
               _limpiar_y_escribir_celda_vacia(
@@ -545,4 +543,61 @@ def main():
     st.subheader("Checklist previo (1 a 11)")
     for nro, descripcion in ITEMS_CHECKLIST:
       c_desc, c_est, c_com = st.columns([5, 1.5, 3])
-      c_desc.write(f"**{nro}.**
+      c_desc.write(f"**{nro}.** {descripcion}")
+      est = c_est.selectbox(
+          "Estado",
+          ["", "C", "NC", "NA"],
+          index=0,
+          key=f"chk_est_{nro}",
+          label_visibility="collapsed",
+      )
+      com = c_com.text_input(
+          "Comentario",
+          value="",
+          key=f"chk_com_{nro}",
+          label_visibility="collapsed",
+          placeholder="Comentario",
+      )
+      checklist_data[nro] = (est, com)
+
+  visual_data = {}
+  pruebas_data = {}
+  obs_opcionales_vals = []
+  with tab3:
+    st.subheader("Inspección visual")
+    for nombre, est_ini, obs_ini in ITEMS_VISUAL:
+      v_nom, v_est, v_obs = st.columns([3, 1.5, 5])
+      v_nom.write(nombre)
+      idx_def = ["", "C", "NC", "NA"].index(est_ini) if est_ini in [
+          "",
+          "C",
+          "NC",
+          "NA",
+      ] else 0
+      est = v_est.selectbox(
+          f"Est {nombre}",
+          ["", "C", "NC", "NA"],
+          index=idx_def,
+          key=f"vis_est_{nombre}",
+          label_visibility="collapsed",
+      )
+      obs = v_obs.text_input(
+          f"Obs {nombre}",
+          value=obs_ini,
+          key=f"vis_obs_{nombre}",
+          label_visibility="collapsed",
+          placeholder="Observación",
+      )
+      visual_data[nombre] = (est, obs)
+
+    st.divider()
+    st.subheader("Pruebas operacionales")
+    for nombre in ITEMS_PRUEBAS:
+      p_nom, p_est, p_obs = st.columns([3, 1.5, 5])
+      p_nom.write(nombre)
+      est = p_est.selectbox(
+          f"Prb {nombre}",
+          ["", "C", "NC"],
+          index=0,
+          key=f"prb_est_{nombre}",
+          label_visibility="collapsed",
