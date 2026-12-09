@@ -197,7 +197,6 @@ def _insertar_imagen_en_celda(celda, img_bytes_io, ancho_pulgadas=0.9):
     return
 
   celda.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-  # Limpia párrafos existentes dejando uno limpio
   for p in celda.paragraphs[1:]:
     p._element.getparent().remove(p._element)
   p = celda.paragraphs[0]
@@ -618,9 +617,10 @@ def main():
     with col_fc:
       fecha_cierre = st.text_input("Fecha de cierre:", value=fecha)
 
-    firma_ejecutor_bytes = None
-    canvas_ok = False
+    if "firma_guardada_png" not in st.session_state:
+      st.session_state["firma_guardada_png"] = None
 
+    firma_ejecutor_bytes = None
     try:
       st.caption("Firma del Ejecutor (dibuja con el dedo o mouse):")
       canvas_firma = st_canvas(
@@ -634,28 +634,34 @@ def main():
           key="canvas_firma_ejecutor",
       )
       img_arr = canvas_firma.image_data
-      if img_arr is not None and img_arr[:, :, 3].max() > 0:
-        buf_firma = BytesIO()
-        Image.fromarray(img_arr.astype("uint8")).save(buf_firma, format="PNG")
-        buf_firma.seek(0)
-        firma_ejecutor_bytes = buf_firma
-      canvas_ok = True
+      if img_arr is not None:
+        arr_u8 = img_arr.astype("uint8")
+        tiene_trazo = (
+            (arr_u8[:, :, 3].max() > 0 and (arr_u8[:, :, :3] < 250).any())
+            if arr_u8.shape[-1] == 4
+            else (arr_u8 < 250).any()
+        )
+        if tiene_trazo:
+          buf_firma = BytesIO()
+          Image.fromarray(arr_u8).save(buf_firma, format="PNG")
+          st.session_state["firma_guardada_png"] = buf_firma.getvalue()
     except Exception:
       st.info(
           "El lienzo de dibujo no está disponible en este entorno; puedes"
           " subir la imagen de tu firma o firmar el documento luego."
       )
 
-    if not canvas_ok or firma_ejecutor_bytes is None:
-      archivo_firma = st.file_uploader(
-          "Subir imagen de firma (opcional):",
-          type=["png", "jpg", "jpeg"],
-          key="subir_firma_ejecutor",
-      )
-      if archivo_firma is not None:
-        buf_subida = BytesIO(archivo_firma.getvalue())
-        buf_subida.seek(0)
-        firma_ejecutor_bytes = buf_subida
+    archivo_firma = st.file_uploader(
+        "Subir imagen de firma (opcional):",
+        type=["png", "jpg", "jpeg"],
+        key="subir_firma_ejecutor",
+    )
+    if archivo_firma is not None:
+      st.session_state["firma_guardada_png"] = archivo_firma.getvalue()
+
+    if st.session_state["firma_guardada_png"]:
+      firma_ejecutor_bytes = BytesIO(st.session_state["firma_guardada_png"])
+      firma_ejecutor_bytes.seek(0)
 
     st.divider()
     if st.button("Generar documento Word", type="primary"):
