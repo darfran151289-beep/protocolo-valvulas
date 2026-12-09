@@ -544,16 +544,16 @@ def main():
           ),
       )
 
-      nombre_pdf = f"Protocolo_{nombre_act}.pdf"
-      pdf_bytes = convertir_docx_a_pdf_bytes(docx_bytes)
-      if pdf_bytes:
+    nombre_pdf = f"Protocolo_{nombre_act}.pdf"
+    pdf_bytes = convertir_docx_a_pdf_bytes(docx_bytes)
+    if pdf_bytes:
         st.download_button(
             label=f"Descargar {nombre_pdf}",
             data=pdf_bytes,
             file_name=nombre_pdf,
             mime="application/pdf",
         )
-      else:
+    else:
         st.warning("No se pudo generar el PDF en este momento.")
 
 
