@@ -8,6 +8,8 @@ from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Inches
 import streamlit as st
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 
 CARPETA = Path(__file__).resolve().parent
 ARCHIVO_BASE = CARPETA / "base.docx"
@@ -161,22 +163,52 @@ def aplicar_estado_dos_columnas(celda_cumple, celda_no_cumple, estado):
     escribir_celda(celda_no_cumple, "", centrar=True)
 
 
+def _ocultar_bordes_tabla(tabla):
+  tblPr = tabla._tbl.tblPr
+  borders = OxmlElement("w:tblBorders")
+  for borde in ("top", "left", "bottom", "right", "insideH", "insideV"):
+    el = OxmlElement(f"w:{borde}")
+    el.set(qn("w:val"), "none")
+    borders.append(el)
+  tblPr.append(borders)
+
+
 def insertar_fotos_en_docx(doc, fotos):
   if not fotos:
     return
 
-  for stream_foto, pie in fotos:
-    texto_pie = str(pie or "").strip()
-    if texto_pie:
-      p_titulo = doc.add_paragraph(texto_pie)
-      if p_titulo.runs:
-        p_titulo.runs[0].bold = True
-      p_titulo.paragraph_format.keep_with_next = True
+  for inicio in range(0, len(fotos), 4):
+    if inicio > 0:
+      doc.add_page_break()
 
-    stream_foto.seek(0)
-    p_img = doc.add_paragraph()
-    p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_img.add_run().add_picture(stream_foto, height=Inches(3.2))
+    lote = fotos[inicio : inicio + 4]
+    tabla = doc.add_table(rows=2, cols=2)
+    tabla.autofit = False
+    _ocultar_bordes_tabla(tabla)
+
+    for idx, (stream_foto, pie) in enumerate(lote):
+      fila_idx = idx // 2
+      col_idx = idx % 2
+      celda = tabla.cell(fila_idx, col_idx)
+      celda.width = Inches(3.2)
+      celda.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+
+      p_img = celda.paragraphs[0]
+      p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+      p_img.paragraph_format.space_before = Inches(0.05)
+      p_img.paragraph_format.space_after = Inches(0.02)
+
+      stream_foto.seek(0)
+      p_img.add_run().add_picture(stream_foto, width=Inches(2.8))
+
+      texto_pie = str(pie or "").strip()
+      if texto_pie:
+        p_pie = celda.add_paragraph(texto_pie)
+        p_pie.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_pie.paragraph_format.space_before = Inches(0.0)
+        p_pie.paragraph_format.space_after = Inches(0.08)
+        if p_pie.runs:
+          p_pie.runs[0].bold = True
 
 
 def convertir_docx_a_pdf_bytes(docx_bytes):
