@@ -570,27 +570,44 @@ def main():
     with col_fc:
       fecha_cierre = st.text_input("Fecha de cierre:", value=fecha)
 
-    st.caption("Firma del Ejecutor (dibuja con el dedo o mouse):")
-    canvas_firma = st_canvas(
-        fill_color="rgba(255, 255, 255, 0)",
-        stroke_width=2,
-        stroke_color="#000000",
-        background_color="#FFFFFF",
-        height=120,
-        width=320,
-        drawing_mode="freedraw",
-        key="canvas_firma_ejecutor",
-    )
-
     firma_ejecutor_bytes = None
-    if canvas_firma.image_data is not None:
-      if canvas_firma.image_data[:, :, 3].max() > 0:
+    canvas_ok = False
+
+    try:
+      st.caption("Firma del Ejecutor (dibuja con el dedo o mouse):")
+      canvas_firma = st_canvas(
+          fill_color="rgba(255, 255, 255, 0)",
+          stroke_width=2,
+          stroke_color="#000000",
+          background_color="#FFFFFF",
+          height=120,
+          width=320,
+          drawing_mode="freedraw",
+          key="canvas_firma_ejecutor",
+      )
+      img_arr = canvas_firma.image_data
+      if img_arr is not None and img_arr[:, :, 3].max() > 0:
         buf_firma = BytesIO()
-        Image.fromarray(canvas_firma.image_data.astype("uint8")).save(
-            buf_firma, format="PNG"
-        )
+        Image.fromarray(img_arr.astype("uint8")).save(buf_firma, format="PNG")
         buf_firma.seek(0)
         firma_ejecutor_bytes = buf_firma
+      canvas_ok = True
+    except Exception:
+      st.info(
+          "El lienzo de dibujo no está disponible en este entorno; puedes"
+          " subir la imagen de tu firma o firmar el documento luego."
+      )
+
+    if not canvas_ok or firma_ejecutor_bytes is None:
+      archivo_firma = st.file_uploader(
+          "Subir imagen de firma (opcional):",
+          type=["png", "jpg", "jpeg"],
+          key="subir_firma_ejecutor",
+      )
+      if archivo_firma is not None:
+        buf_subida = BytesIO(archivo_firma.getvalue())
+        buf_subida.seek(0)
+        firma_ejecutor_bytes = buf_subida
 
     st.divider()
     if st.button("Generar documento Word", type="primary"):
