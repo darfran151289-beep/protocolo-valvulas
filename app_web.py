@@ -207,6 +207,16 @@ def _insertar_imagen_en_celda(celda, img_bytes_io, ancho_pulgadas=0.65):
   p.add_run().add_picture(buf, width=Inches(ancho_pulgadas))
 
 
+def _celdas_unicas_fila(fila):
+  unicas = []
+  vistos = set()
+  for c in fila.cells:
+    if id(c._tc) not in vistos:
+      vistos.add(id(c._tc))
+      unicas.append(c)
+  return unicas
+
+
 def rellenar_firmas_cierre(
     doc,
     ejecutor="",
@@ -260,27 +270,23 @@ def rellenar_firmas_cierre(
                 )
 
         fila_txt = " ".join(c.text.strip().lower() for c in fila.cells)
-        if "recibí conforme" in fila_txt and idx_f + 1 < len(tabla.rows):
-          fila_cli = tabla.rows[idx_f + 1]
-          celdas_cli_unicas = []
-          vistos_cli = set()
-          for c in fila_cli.cells:
-            if id(c._tc) not in vistos_cli:
-              vistos_cli.add(id(c._tc))
-              celdas_cli_unicas.append(c)
-          if len(celdas_cli_unicas) >= 3:
-            if firma_cliente is not None:
-              _insertar_imagen_en_celda(
-                  celdas_cli_unicas[0], firma_cliente, ancho_pulgadas=0.65
-              )
-            if cliente.strip():
-              _limpiar_y_escribir_celda_vacia(
-                  celdas_cli_unicas[1], cliente.strip(), centrar=True
-              )
-            if fecha_cliente.strip():
-              _limpiar_y_escribir_celda_vacia(
-                  celdas_cli_unicas[2], fecha_cliente.strip(), centrar=True
-              )
+        if "recibí conforme" in fila_txt:
+          for sig_idx in range(idx_f + 1, len(tabla.rows)):
+            celdas_cli = _celdas_unicas_fila(tabla.rows[sig_idx])
+            if len(celdas_cli) >= 3:
+              if firma_cliente is not None:
+                _insertar_imagen_en_celda(
+                    celdas_cli[0], firma_cliente, ancho_pulgadas=0.65
+                )
+              if cliente.strip():
+                _limpiar_y_escribir_celda_vacia(
+                    celdas_cli[1], cliente.strip(), centrar=True
+                )
+              if fecha_cliente.strip():
+                _limpiar_y_escribir_celda_vacia(
+                    celdas_cli[2], fecha_cliente.strip(), centrar=True
+                )
+              break
       return
 
 
@@ -476,7 +482,7 @@ def generar_docx_bytes(datos):
       fecha_cierre=datos.get("fecha_cierre", ""),
       firma_ejecutor=datos.get("firma_ejecutor"),
       cliente=datos.get("cliente", ""),
-      fecha_cliente=datos.get("fecha_cierre", ""),
+      fecha_cliente=datos.get("fecha_cliente", ""),
       firma_cliente=datos.get("firma_cliente"),
   )
 
@@ -677,6 +683,8 @@ def main():
         firma_cliente_bytes = BytesIO(archivo_firma_cliente.getvalue())
         firma_cliente_bytes.seek(0)
 
+    fecha_cliente = st.text_input("Fecha del Cliente:", value=fecha)
+
     st.divider()
     if st.button("Generar documento Word", type="primary"):
       obs_adicionales = [
@@ -716,6 +724,7 @@ def main():
           "ejecutor": ejecutor.strip(),
           "fecha_cierre": fecha_cierre.strip(),
           "firma_ejecutor": firma_ejecutor_bytes,
+          "fecha_cliente": fecha_cliente.strip(),
           "firma_cliente": firma_cliente_bytes,
       }
 
